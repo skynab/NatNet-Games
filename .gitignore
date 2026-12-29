@@ -1,0 +1,6 @@
+# The NatNet SDK is licensed separately. Never commit it here.
+NatNetSDK*/
+NatNetSDK*.zip
+__pycache__/
+.DS_Store
+.claude/
