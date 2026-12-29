@@ -99,7 +99,11 @@ dialog h3 { font-size: 1rem; font-weight: 500; color: var(--dim); margin: 1.1rem
 .row small { display: block; color: var(--dim); font-size: .8rem; }
 .row select, .row input:not([type]) { width: 11.5rem; }
 input:not([type]) { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; }
-#projector { width: 1.2rem; height: 1.2rem; accent-color: var(--text); }
+#projector, #best { width: 1.2rem; height: 1.2rem; accent-color: var(--text); }
+summary { cursor: pointer; min-height: 2.9rem; align-content: center; }
+#scores .row { border-top: 1px solid var(--line); }
+#scores output { margin-left: auto; font-size: .9rem; }
+#scores button { min-width: 5.5rem; }
 fieldset { border: 0; padding: 0; }
 fieldset:disabled { opacity: .4; }
 .swatches { display: flex; gap: .55rem; }

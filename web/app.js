@@ -11,7 +11,7 @@ const store = {
 };
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 
-const prefs = { colors: ['#f0a860', '#74b9e6'], projector: false, countdown: 3, pointer: null, ...store.get('prefs') };
+const prefs = { colors: ['#f0a860', '#74b9e6'], projector: false, countdown: 3, pointer: null, best: true, ...store.get('prefs') };
 
 const nobody = () => ({ p: [0, 0, 0], q: [0, 0, 0, 1], ok: false });
 let source = { names: {} };          // connection status from play.py
@@ -31,7 +31,7 @@ stream.addEventListener('status', (e) => {
   const was = source.sim;
   source = JSON.parse(e.data);
   $('#sim').hidden = !source.sim;
-  if (was !== source.sim) list();   // the simulator keeps its own best scores
+  if (was !== source.sim) { list(); scoreRows(); }   // the simulator keeps its own best scores
   assign();
 });
 stream.onerror = () => { source.connected = false; source.error = 'play.py is not running'; };
@@ -87,7 +87,7 @@ function list() {
   $('#list').replaceChildren(...GAMES.map((G) => {
     const li = document.createElement('li'), b = document.createElement('button');
     const best = store.get(bestKey(G));
-    for (const [tag, s] of [['b', G.title], ['span', G.rule], ['em', best === null ? '' : `Best ${G.format(best)}`]]) {
+    for (const [tag, s] of [['b', G.title], ['span', G.rule], ['em', best === null || !prefs.best ? '' : `Best ${G.format(best)}`]]) {
       const el = document.createElement(tag); el.textContent = s; b.append(el);
     }
     b.onclick = () => open(G);
@@ -139,7 +139,7 @@ function finish() {
   const lower = G.lower || G.recordLower;
   if (r !== null && (old === null || (lower ? r < old : r > old))) {
     store.set(bestKey(G), r);
-    if (old !== null) line += `, new best ${G.format(r)}`;
+    if (old !== null && prefs.best) line += `, new best ${G.format(r)}`;
   }
   set($('#status'), line);
   if (source.sim) send([0, 1].map((i) => ({ i, spin: 0 })));
@@ -324,14 +324,33 @@ $('#projector').onchange = (e) => { prefs.projector = e.target.checked; applyPre
 $('#countdown').value = prefs.countdown;
 $('#countdown').onchange = (e) => { prefs.countdown = Number(e.target.value); applyPrefs(); };
 
-const clear = $('#clear');
-clear.onclick = () => {
-  if (clear.textContent === 'Clear') { clear.textContent = 'Clear all?'; return; }
-  for (const G of GAMES) for (const k of ['best.', 'sim.best.']) store.remove(k + G.id);
-  clear.textContent = 'Cleared';
-  clear.disabled = true;
-  list();
-};
+$('#best').checked = prefs.best;
+$('#best').onchange = (e) => { prefs.best = e.target.checked; applyPrefs(); list(); };
+
+// One row per game, then one for the lot. Only the scores on show are touched: the
+// simulator and Motive keep separate sets.
+function scoreRows() {
+  const row = (name, value, games) => {
+    const el = document.createElement('div'), label = document.createElement('span');
+    const out = document.createElement('output'), button = document.createElement('button');
+    el.className = 'row';
+    label.textContent = name; out.textContent = value; button.textContent = 'Reset';
+    button.ariaLabel = `Reset ${name}`;
+    button.disabled = games.every((G) => store.get(bestKey(G)) === null);
+    button.onclick = () => {
+      if (button.textContent === 'Reset') { button.textContent = 'Sure?'; button.ariaLabel = `Confirm reset of ${name}`; return; }
+      games.forEach((G) => store.remove(bestKey(G)));
+      scoreRows();
+      list();
+    };
+    button.onblur = () => { button.textContent = 'Reset'; button.ariaLabel = `Reset ${name}`; };
+    el.append(label, out, button);
+    return el;
+  };
+  $('#scores').replaceChildren(
+    ...GAMES.map((G) => { const v = store.get(bestKey(G)); return row(G.title, v === null ? 'None yet' : G.format(v), [G]); }),
+    row(source.sim ? 'All simulator scores' : 'All games', '', GAMES));
+}
 
 const form = $('#connection'), sheet = $('#settings');
 const field = (name) => form.elements.namedItem(name);
@@ -341,7 +360,7 @@ $('#gear').onclick = () => {
   for (const [k, v] of Object.entries(source.config ?? {})) field(k).value = typeof v === 'boolean' ? (v ? '1' : '') : v;
   lockFields();
   problem = null;
-  clear.textContent = 'Clear'; clear.disabled = false;
+  scoreRows();
   sheet.showModal();
 };
 $('#close').onclick = () => sheet.close();

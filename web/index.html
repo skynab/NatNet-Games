@@ -92,7 +92,15 @@
     <label class="row"><span>Point with an object<small>Linger on a game to play one round</small></span>
       <select id="pointer"><option value="">Off</option><option value="0">Player 1’s</option><option value="1">Player 2’s</option></select></label>
     <div class="row" id="corners-row"><span>Pointing area</span><button id="corners">Set corners</button></div>
-    <div class="row"><span>Best scores</span><button id="clear">Clear</button></div>
+  </section>
+
+  <section>
+    <h3>Best scores</h3>
+    <label class="row"><span>Show best scores<small>Still recorded while hidden</small></span><input type="checkbox" id="best"></label>
+    <details>
+      <summary>Reset scores</summary>
+      <div id="scores"></div>
+    </details>
   </section>
 </dialog>
 <script type="module" src="app.js"></script>
