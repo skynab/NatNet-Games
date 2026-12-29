@@ -49,9 +49,12 @@
 
 <dialog id="aim" aria-labelledby="aim-text">
   <i></i>
+  <b hidden></b>
   <p id="aim-text" role="status"></p>
   <p class="hint">Esc to cancel</p>
 </dialog>
+
+<p id="tour" role="status" hidden></p>
 
 <div id="cursor" hidden aria-hidden="true"></div>
 
@@ -91,6 +94,7 @@
       <select id="countdown"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
     <label class="row"><span>Point with an object<small>Linger on a game to play one round</small></span>
       <select id="pointer"><option value="">Off</option><option value="0">Player 1’s</option><option value="1">Player 2’s</option></select></label>
+    <div class="row"><span>See how pointing works<small>Runs through the steps with a simulated object</small></span><button id="show-me">Show me</button></div>
     <div class="row" id="corners-row"><span>Pointing area</span><button id="corners">Set corners</button></div>
   </section>
 

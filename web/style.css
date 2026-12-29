@@ -89,6 +89,11 @@ header button.aimed { border-color: var(--text); }
 #aim p { font-size: clamp(1.4rem, 3vw, 2.4rem); font-weight: 300; max-width: 24ch; line-height: 1.25; }
 #aim .hint { font-size: 1rem; color: var(--dim); }
 
+/* Pointing demonstration */
+#aim b { position: fixed; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
+#tour { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 92vw; padding: .7rem 1.3rem; border: 1px solid var(--dim); border-radius: 10px; background: var(--raised); text-align: center; pointer-events: none; }
+#tour small { display: block; color: var(--dim); }
+
 /* Settings */
 dialog { margin: auto; width: min(32rem, 94vw); max-height: 92dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); padding: 1.25rem 1.5rem 1.5rem; }
 dialog::backdrop { background: rgb(0 0 0 / .55); }

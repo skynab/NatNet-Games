@@ -46,6 +46,9 @@ to the keyboard. Hold it where the top left of the screen should be, then the bo
 right. That area can be a small box in front of you or the corners of the real screen,
 facing any way.
 
+**Show me** in settings demonstrates all of this with a simulated object. If you are
+connected to Motive it switches to the simulator and back again.
+
 Linger on a game for 1.5 seconds to play one round. The result stays up for 8 seconds,
 then the menu returns, or linger on Play again. The pointer is off during a round, so
 use Esc to leave one early.

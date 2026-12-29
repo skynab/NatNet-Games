@@ -137,7 +137,7 @@ function finish() {
   let line = w === 'tie' ? 'A tie' : w === null ? 'Done' : `Player ${w + 1} wins`;
   const r = game.record(), G = Current, old = store.get(bestKey(G));
   const lower = G.lower || G.recordLower;
-  if (r !== null && (old === null || (lower ? r < old : r > old))) {
+  if (!demo && r !== null && (old === null || (lower ? r < old : r > old))) {
     store.set(bestKey(G), r);
     if (old !== null && prefs.best) line += `, new best ${G.format(r)}`;
   }
@@ -149,6 +149,11 @@ function menu() { game = null; show('menu'); list(); if (source.sim) send([0, 1]
 $('#back').onclick = menu;
 $('#go').onclick = (e) => { e.currentTarget.blur(); start(); };
 addEventListener('keydown', (e) => {
+  if (demo) {   // nothing else should interfere, and Esc has to work at every step
+    if (e.key === 'Escape') demo.stop = true;
+    if (e.key === 'Escape' || e.key === ' ') e.preventDefault();
+    return;
+  }
   if ($('#settings').open || $('#aim').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (stage === 'menu') {
     if (GAMES[e.key - 1] && !e.target.closest('select, input')) open(GAMES[e.key - 1]);
@@ -174,6 +179,7 @@ function render() {
   if ($('#settings').open) set($('#health'), problem ?? (good ? `${state}, ${rate} frames per second` : state));
 
   if (source.sim) pads();
+  demo?.track?.();
   const bodies = frame.b.map((b) => ({ ...b, ok: b.ok && !quiet }));
   point(bodies);
   if (stage === 'menu') {
@@ -212,11 +218,15 @@ let corners = null;                  // set while the pointing area is being def
 let single = false, shownAt = 0;     // this round was started by pointing; when it ended
 let aimed = null;
 const areaKey = () => `${source.sim ? 'sim.' : ''}area`;
+// The demonstration borrows player 1's object and an area of its own, and saves neither.
+let demo = null;
+const pointer = () => (demo ? 0 : prefs.pointer);
+const getArea = () => (demo ? demo.area : store.get(areaKey()));
 
 function point(bodies) {
-  const cursor = $('#cursor'), a = store.get(areaKey()), body = bodies[prefs.pointer];
+  const cursor = $('#cursor'), who = pointer(), a = getArea(), body = bodies[who];
   const idle = stage === 'count' || stage === 'play' || $('#settings').open || corners;
-  const at = prefs.pointer !== null && a && !idle && body.ok ? locate(a, body.p) : null;
+  const at = who !== null && a && !idle && body.ok ? locate(a, body.p) : null;
   cursor.hidden = !at;
   let target = null;
   if (at) {
@@ -249,13 +259,14 @@ function point(bodies) {
 function askCorners() {
   corners = new Corners();
   $('#settings').close();
-  $('#aim').className = `p${prefs.pointer}`;
+  $('#aim').className = `p${pointer()}`;
+  set($('#aim .hint'), demo ? 'Demonstration. Esc to stop' : 'Esc to cancel');
   set($('#aim-text'), 'Hold your object where the top left of the screen should be');
   $('#aim').showModal();
 }
 function takeCorners() {
   const had = corners.points.length;
-  corners.push(frame.t, frame.b[prefs.pointer]);
+  corners.push(frame.t, frame.b[pointer()]);
   $('#aim i').style.setProperty('--done', `${corners.progress * 100}%`);
   if (corners.points.length === had) return;
   if (corners.points.length === 1) {
@@ -264,7 +275,7 @@ function takeCorners() {
     return;
   }
   const a = area(...corners.points);
-  if (a) { store.set(areaKey(), a); $('#aim').close(); return; }
+  if (a) { if (demo) demo.area = a; else store.set(areaKey(), a); $('#aim').close(); return; }
   askAgain();
 }
 function askAgain() {
@@ -275,6 +286,7 @@ function askAgain() {
 $('#aim').onclose = () => {
   corners = null;
   dwell.reset();
+  if (demo) { if (!demo.area) demo.stop = true; return; }
   if (!store.get(areaKey())) setPointer(null);   // cancelled before there was an area to use
 };
 function setPointer(i) {
@@ -289,6 +301,99 @@ $('#pointer').onchange = (e) => {
   if (prefs.pointer !== null && !store.get(areaKey())) askCorners();
 };
 $('#corners').onclick = askCorners;
+
+// Demonstration: a simulated hand goes through setup, starts a round and comes back.
+async function runDemo() {
+  const me = demo = { area: null, stop: false }, wasSim = source.sim;
+  const box = { x: -0.4, y: 1.6, w: 0.8, h: 0.5 };          // where the hand draws its screen
+  const sleep = async (ms) => { await new Promise((r) => setTimeout(r, ms)); if (me.stop) throw new Error('stopped'); };
+  const until = async (ready, seconds) => {
+    for (const end = performance.now() + seconds * 1000; !ready();) {
+      if (performance.now() > end) throw new Error('timed out');
+      await sleep(50);
+    }
+  };
+  const say = (s) => {
+    const small = document.createElement('small');
+    small.textContent = 'Demonstration with a simulated object. Esc to stop';
+    $('#tour').replaceChildren(s, small);
+    $('#tour').hidden = !s;
+  };
+  let hand = [0.5, 0.5];
+  const put = (u, v) => send([{ i: ids[0] - 1, pos: [box.x + u * box.w, box.y - v * box.h, 0] }]);
+  const glide = async (u, v, ms = 1100) => {
+    const [u0, v0] = hand, start = performance.now();
+    for (let k = 0; k < 1;) {
+      await sleep(25);
+      k = Math.min(1, (performance.now() - start) / ms);
+      const e = k * k * (3 - 2 * k);
+      put(u0 + (u - u0) * e, v0 + (v - v0) * e);
+    }
+    hand = [u, v];
+  };
+  const glideTo = (el) => { const r = el.getBoundingClientRect(); return glide((r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight); };
+
+  $('#settings').close();
+  $('#cursor').className = 'p0';
+  $('#gear').disabled = true;
+  menu();
+  try {
+    if (!wasSim) {
+      say('Switching to the simulator');
+      if (await connect({ sim: true })) throw new Error('no simulator');
+    }
+    await until(() => source.sim && ids[0] !== null && frame.b[0].ok && performance.now() - arrived < 1000, 8);
+    say('');
+    put(...hand);
+    await sleep(600);
+    askCorners();
+    const dot = $('#aim b');
+    me.track = () => {
+      const p = frame.b[0].p;
+      dot.style.transform = `translate(${((p[0] - box.x) / box.w) * innerWidth}px, ${((box.y - p[1]) / box.h) * innerHeight}px)`;
+    };
+    me.track();
+    dot.hidden = false;
+    await sleep(1800);
+    await glide(0.045, 0.07);
+    await until(() => corners?.points.length === 1, 8);
+    await sleep(1200);
+    await glide(0.955, 0.93);
+    await until(() => me.area, 8);
+
+    say('Moving the object now moves the pointer');
+    await glide(0.75, 0.3);
+    await glide(0.6, 0.6);
+    await sleep(900);
+    say('Linger on a game to play one round');
+    await sleep(900);
+    const button = $(`#list li:nth-child(${GAMES.findIndex((G) => G.id === 'freeze') + 1}) button`);
+    button.scrollIntoView({ block: 'center' });
+    await glideTo(button);
+    await until(() => stage === 'count', 8);
+    say('The pointer is off during the round, so the object is free to play with');
+    await until(() => stage === 'result', 45);
+    say('Afterwards the menu returns by itself, or you can linger on a button');
+    await sleep(1800);
+    hand = [(frame.b[0].p[0] - box.x) / box.w, (box.y - frame.b[0].p[1]) / box.h];
+    await glideTo($('#back'));
+    await until(() => stage === 'menu', 12);
+    say('That’s it. Turn it on in settings under Point with an object');
+    await sleep(3500);
+  } catch { /* stopped, or a step never came about: tidy up either way */ }
+  demo = null;
+  $('#aim b').hidden = true;
+  if ($('#aim').open) $('#aim').close();
+  corners = null;
+  menu();
+  if (!wasSim) { say('Going back to Motive'); await connect({ sim: false }); }
+  say('');
+  $('#gear').disabled = false;
+  setPointer(prefs.pointer);
+}
+$('#show-me').onclick = () => { if (!demo) runDemo(); };
+// Any click takes over from the demonstration.
+addEventListener('pointerdown', (e) => { if (demo && e.isTrusted) demo.stop = true; }, true);
 
 // --- Settings ----------------------------------------------------------------------------
 
@@ -369,6 +474,15 @@ sheet.onclick = (e) => {
   const r = sheet.getBoundingClientRect();   // clicks on the backdrop land on the dialog itself
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
 };
+// Asks play.py for a new connection. Returns what went wrong, or null.
+async function connect(wanted) {
+  try {
+    const r = await fetch('/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(wanted) });
+    if (!r.ok) return await r.text();
+    arrived = 0; rate = 0;
+    return null;
+  } catch { return 'play.py is not running'; }
+}
 form.onsubmit = async (e) => {
   e.preventDefault();
   const button = $('#reconnect'), wanted = { sim: field('sim').value === '1' };
@@ -377,11 +491,7 @@ form.onsubmit = async (e) => {
   });
   button.disabled = true;
   problem = 'Resetting the connection';
-  try {
-    const r = await fetch('/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(wanted) });
-    problem = r.ok ? null : await r.text();
-    if (r.ok) { arrived = 0; rate = 0; }
-  } catch { problem = 'play.py is not running'; }
+  problem = await connect(wanted);
   button.disabled = false;
 };
 setInterval(() => { rate = arrivals; arrivals = 0; }, 1000);
@@ -403,7 +513,7 @@ async function send(commands) {
   busy = false;
 }
 setInterval(() => {
-  if (!source.sim || !$('#auto').checked || (stage !== 'play' && stage !== 'count')) return;
+  if (!source.sim || !(demo || $('#auto').checked) || (stage !== 'play' && stage !== 'count')) return;
   const t = stage === 'count' ? frame.t - countFrom - prefs.countdown : frame.t - playFrom;
   const out = [0, 1].map((i) => ({ i: ids[i] - 1, ...BOTS[Current.id](game, i, t, memory[i]) }));
   send(out.filter((c) => c.i >= 0 && Object.keys(c).length > 1));
