@@ -135,6 +135,9 @@ class NatNetClient:
 
     def stop(self):
         self._stop.set()
+        for s in (self._cmd, self._data):
+            if s:
+                s.close()
 
     @property
     def connected(self):
@@ -176,6 +179,8 @@ class NatNetClient:
             except socket.timeout:
                 continue
             except OSError as e:
+                if self._stop.is_set():
+                    return
                 # Windows reports an unreachable server as a reset on this socket.
                 self.error = str(e)
                 self._stop.wait(0.2)
@@ -186,6 +191,8 @@ class NatNetClient:
                 self.error = "Could not decode a packet (%s)" % e
 
     def _handle(self, data):
+        if self._stop.is_set():
+            return  # closed while this packet was in hand
         message, payload = struct.unpack_from("<H", data)[0], data[4:]
         if message == FRAMEOFDATA:
             if self.version is None or self.version < (3, 0):

@@ -47,7 +47,43 @@
   <div class="pad p1" data-i="1"><canvas width="96" height="96"></canvas><div><button class="spin">Spin</button><button class="throw">Throw</button><input type="range" min="0.05" max="1.8" step="0.01" value="1.1" aria-label="Height, player 2"></div></div>
 </aside>
 
-<p id="link"></p>
+<div id="bar">
+  <p id="link"></p>
+  <button id="gear" aria-label="Settings" title="Settings" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 2.8h3.4l.5 2.7 1.9.8 2.3-1.6 2.4 2.4-1.6 2.3.8 1.9 2.7.5v3.4l-2.7.5-.8 1.9 1.6 2.3-2.4 2.4-2.3-1.6-1.9.8-.5 2.7h-3.4l-.5-2.7-1.9-.8-2.3 1.6-2.4-2.4 1.6-2.3-.8-1.9-2.7-.5v-3.4l2.7-.5.8-1.9-1.6-2.3 2.4-2.4 2.3 1.6 1.9-.8z" transform="translate(1.2 .9) scale(.9)"/><circle cx="12" cy="12" r="3.2"/></svg>
+  </button>
+</div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <header><h2 id="settings-title">Settings</h2><button id="close">Close</button></header>
+
+  <form id="connection">
+    <h3>NatNet connection</h3>
+    <p id="health" role="status"></p>
+    <label class="row"><span>Source</span><select name="sim"><option value="">Motive</option><option value="1">Simulator</option></select></label>
+    <fieldset>
+      <label class="row"><span>Motive address</span><input name="server" autocomplete="off" spellcheck="false"></label>
+      <label class="row"><span>This computer’s address<small>0.0.0.0 picks one for you</small></span><input name="local" autocomplete="off" spellcheck="false"></label>
+      <label class="row"><span>Transport</span><select name="mode"><option value="auto">Ask Motive</option><option value="multicast">Multicast</option><option value="unicast">Unicast</option></select></label>
+      <label class="row"><span>Up axis</span><select name="z_up"><option value="">Y</option><option value="1">Z</option></select></label>
+    </fieldset>
+    <button id="reconnect">Reset connection</button>
+  </form>
+
+  <section>
+    <h3>Display</h3>
+    <div class="row"><span id="c0">Player 1 color</span><div class="swatches" data-i="0" role="radiogroup" aria-labelledby="c0"></div></div>
+    <div class="row"><span id="c1">Player 2 color</span><div class="swatches" data-i="1" role="radiogroup" aria-labelledby="c1"></div></div>
+    <label class="row"><span>Projector mode<small>Thicker lines and brighter grays</small></span><input type="checkbox" id="projector"></label>
+  </section>
+
+  <section>
+    <h3>Games</h3>
+    <label class="row"><span>Countdown<small>Time to get into position</small></span>
+      <select id="countdown"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+    <div class="row"><span>Best scores</span><button id="clear">Clear</button></div>
+  </section>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

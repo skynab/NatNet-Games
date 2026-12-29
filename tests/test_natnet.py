@@ -55,14 +55,11 @@ class Parsing(unittest.TestCase):
 
 class Bridge(unittest.TestCase):
     def test_browser_stream_and_controls(self):
-        s = sim.Simulator().start()
         hub = play.Hub()
 
         class Handler(play.Handler):
             pass
-        Handler.hub, Handler.sim = hub, s
-        Handler.client = nn.NatNetClient("127.0.0.1", "127.0.0.1", command_port=s.port,
-                                         on_frame=hub.frame).start()
+        Handler.hub, Handler.link = hub, play.Link(hub, sim=True).connect()
         web = play.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         web.daemon_threads = True
         threading.Thread(target=web.serve_forever, daemon=True).start()
@@ -78,11 +75,52 @@ class Bridge(unittest.TestCase):
                     last = json.loads(line[6:])[-1]
         web.shutdown()
         web.server_close()
-        Handler.client.stop()
+        Handler.link.client.stop()
+        Handler.link.simulator.stop()
         rows = last[1]
         self.assertEqual([row[0] for row in rows], [1, 2])
         for got, want in zip(rows[0][1:4], (1, 0.5, 2)):
             self.assertAlmostEqual(got, want, delta=0.01)
+
+    def test_reconnect(self):
+        hub = play.Hub()
+        frames = hub.queues[0] = []
+        link = play.Link(hub, sim=True).connect()
+        first = link.client
+        time.sleep(1)
+        link.connect()
+        self.assertIsNot(link.client, first)
+        del frames[:]
+        time.sleep(1.5)
+        self.assertTrue(link.client.connected)
+        times = [t for t, _ in frames]
+        self.assertGreater(len(times), 60)
+        self.assertEqual(len(times), len(set(times)))  # the old client has let go
+
+        # Settings that cannot work leave the running connection alone.
+        good = link.client
+        for bad in ({"sim": False, "server": ""}, {"sim": False, "local": "203.0.113.9"},
+                    {"mode": "pigeon"}, {"port": 1}, {"sim": "yes"}):
+            with self.assertRaises(ValueError):
+                link.connect(bad)
+        self.assertIs(link.client, good)
+        self.assertTrue(link.config["sim"])
+
+        # From the simulator to a "Motive" on this computer and back
+        motive = sim.Simulator().start()
+        link.command_port = motive.port
+        link.connect({"sim": False, "server": "127.0.0.1", "local": "127.0.0.1", "z_up": True})
+        self.assertIsNone(link.simulator)
+        self.assertTrue(hub.z_up)
+        time.sleep(1.2)
+        self.assertTrue(link.client.connected)
+        motive.stop()
+        link.connect({"sim": True})
+        self.assertFalse(hub.z_up)
+        time.sleep(1.2)
+        self.assertTrue(link.client.connected)
+        link.client.stop()
+        link.simulator.stop()
 
     def test_z_up_becomes_y_up(self):
         hub = play.Hub(z_up=True)

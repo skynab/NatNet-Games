@@ -108,6 +108,7 @@ class Simulator:
         self.bodies = [Body(1, "Sim A", (-0.6, 1.1, 0)), Body(2, "Sim B", (0.6, 1.1, 0))]
         self.lock = threading.Lock()
         self.clients = {}
+        self.stopped = threading.Event()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", port))
         self.port = self.sock.getsockname()[1]
@@ -117,12 +118,16 @@ class Simulator:
         threading.Thread(target=self._stream, daemon=True).start()
         return self
 
+    def stop(self):
+        self.stopped.set()
+        self.sock.close()
+
     def command(self, c):
         with self.lock:
             self.bodies[int(c["i"])].command(c)
 
     def _commands(self):
-        while True:
+        while not self.stopped.is_set():
             try:
                 data, addr = self.sock.recvfrom(65535)
             except OSError:
@@ -143,7 +148,7 @@ class Simulator:
 
     def _stream(self):
         dt, number, start = 1 / self.rate, 0, time.monotonic()
-        while True:
+        while not self.stopped.is_set():
             wait = start + number * dt - time.monotonic()
             if wait > 0:
                 time.sleep(wait)

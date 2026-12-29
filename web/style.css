@@ -1,3 +1,4 @@
+:root.projector { --line: #4a525a; --dim: #b4bcc3; }
 :root {
   --bg: #0d0f11; --raised: #15181b; --line: #262b30; --text: #e7e9eb; --dim: #89929a;
   --p0: #f0a860; --p1: #74b9e6;
@@ -65,7 +66,30 @@ footer { display: flex; justify-content: space-between; gap: 2rem; }
 .pad button { padding: .2rem .6rem; }
 .pad input { grid-column: 1 / 3; width: 100%; accent-color: var(--c); }
 #auto { accent-color: var(--text); }
-#link { padding: .5rem 5vw .8rem; font-size: .85rem; color: var(--dim); }
+#bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .3rem 1rem .5rem 3vw; }
+#link { font-size: .85rem; color: var(--dim); }
+#gear { border: 0; padding: .5rem; color: var(--dim); display: grid; }
+#gear:hover { color: var(--text); }
+
+/* Settings */
+dialog { margin: auto; width: min(32rem, 94vw); max-height: 92dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); padding: 1.25rem 1.5rem 1.5rem; }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+dialog header { display: flex; justify-content: space-between; min-height: 0; }
+dialog h2 { font-size: 1.4rem; font-weight: 400; }
+dialog h3 { font-size: 1rem; font-weight: 500; color: var(--dim); margin: 1.1rem 0 .3rem; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.9rem; }
+.row small { display: block; color: var(--dim); font-size: .8rem; }
+.row select, .row input:not([type]) { width: 11.5rem; }
+input:not([type]) { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; }
+#projector { width: 1.2rem; height: 1.2rem; accent-color: var(--text); }
+fieldset { border: 0; padding: 0; }
+fieldset:disabled { opacity: .4; }
+.swatches { display: flex; gap: .55rem; }
+.swatches input { appearance: none; width: 1.6rem; height: 1.6rem; margin: 0; border-radius: 50%; background: var(--s); cursor: pointer; }
+.swatches input:checked { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--text); }
+.swatches input:focus-visible { outline-offset: 5px; }
+#health { font-size: .9rem; min-height: 1.45em; }
+#reconnect { width: 100%; margin-top: .8rem; border-color: var(--dim); }
 #link.bad { color: var(--text); }
 
 @media (max-width: 760px) {

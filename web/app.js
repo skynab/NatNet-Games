@@ -1,13 +1,16 @@
 import { GAMES } from './games.js';
-import { drawGame, drawPlan, prepare, text, COLOR } from './views.js';
+import { drawGame, drawPlan, prepare, style, text, COLOR } from './views.js';
 import { BOTS } from './bots.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(`natnet.${k}`)); } catch { return null; } },
+  remove(k) { try { localStorage.removeItem(`natnet.${k}`); } catch { /* private window */ } },
   set(k, v) { try { localStorage.setItem(`natnet.${k}`, JSON.stringify(v)); } catch { /* private window */ } },
 };
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+
+const prefs = { colors: ['#f0a860', '#74b9e6'], projector: false, countdown: 3, ...store.get('prefs') };
 
 const nobody = () => ({ p: [0, 0, 0], q: [0, 0, 0, 1], ok: false });
 let source = { names: {} };          // connection status from play.py
@@ -15,6 +18,7 @@ let ids = [null, null];              // streaming id of each player's rigid body
 let seen = [];                       // ids in the latest frame
 let frame = { t: 0, b: [nobody(), nobody()] };
 let rawT = null, arrived = 0;
+let arrivals = 0, rate = 0;           // frames since the last tally, and per second
 
 let Current = null, game = null, stage = 'menu';   // menu, intro, count, play, result
 let countFrom = 0, playFrom = 0;
@@ -23,10 +27,10 @@ let countFrom = 0, playFrom = 0;
 
 const stream = new EventSource('/stream');
 stream.addEventListener('status', (e) => {
-  const first = source.sim === undefined;
+  const was = source.sim;
   source = JSON.parse(e.data);
   $('#sim').hidden = !source.sim;
-  if (first) list();
+  if (was !== source.sim) list();   // the simulator keeps its own best scores
   assign();
 });
 stream.onerror = () => { source.connected = false; source.error = 'play.py is not running'; };
@@ -35,7 +39,7 @@ stream.onmessage = (e) => { for (const f of JSON.parse(e.data)) receive(f); };
 function receive([t, rows]) {
   // Keep time moving forward even if Motive loops or restarts a take.
   const dt = rawT === null ? 0 : t - rawT;
-  rawT = t; arrived = performance.now();
+  rawT = t; arrived = performance.now(); arrivals++;
   if (dt === 0 && frame.t) return;
   const next = { t: frame.t + (dt > 0 && dt < 2 ? dt : 1e-3), b: [] };
   const now = rows.map((r) => r[0]);
@@ -45,7 +49,7 @@ function receive([t, rows]) {
     return r && r[8] ? { p: r.slice(1, 4), q: r.slice(4, 8), ok: true } : { ...frame.b[i], ok: false };
   });
   frame = next;
-  if (stage === 'count' && frame.t - countFrom >= 3) { stage = 'play'; playFrom = frame.t; game.start(frame); }
+  if (stage === 'count' && frame.t - countFrom >= prefs.countdown) { stage = 'play'; playFrom = frame.t; game.start(frame); }
   if (stage === 'play') { game.step(frame); if (game.done) finish(); }
 }
 
@@ -141,7 +145,7 @@ function menu() { game = null; show('menu'); list(); if (source.sim) send([0, 1]
 $('#back').onclick = menu;
 $('#go').onclick = (e) => { e.currentTarget.blur(); start(); };
 addEventListener('keydown', (e) => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($('#settings').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (stage === 'menu') {
     if (GAMES[e.key - 1] && !e.target.closest('select, input')) open(GAMES[e.key - 1]);
     return;
@@ -155,13 +159,15 @@ addEventListener('keydown', (e) => {
 function render() {
   requestAnimationFrame(render);
   const quiet = performance.now() - arrived > 1000;
-  const link = $('#link');
-  link.classList.toggle('bad', !source.connected || quiet);
-  set(link, source.error ? source.error
-    : !source.connected ? `Looking for Motive at ${source.server ?? '…'}`
+  const link = $('#link'), good = source.connected && !quiet && !source.error;
+  link.classList.toggle('bad', !good);
+  const state = source.error ? source.error
+    : !source.connected ? (source.sim ? 'Starting the simulator' : `Looking for Motive at ${source.server ?? '…'}`)
     : quiet ? `Connected to ${source.app}, but no frames are arriving. Is streaming on and the take playing?`
-    : source.sim ? 'Simulated data. Start play.py without --sim to use Motive.'
-    : `${source.app} at ${source.server}, NatNet ${source.version}, ${source.transport}`);
+    : source.sim ? 'Simulated data'
+    : `${source.app} at ${source.server}, NatNet ${source.version}, ${source.transport}`;
+  set(link, state);
+  if ($('#settings').open) set($('#health'), problem ?? (good ? `${state}, ${rate} frames per second` : state));
 
   if (source.sim) pads();
   const bodies = frame.b.map((b) => ({ ...b, ok: b.ok && !quiet }));
@@ -178,7 +184,7 @@ function render() {
   else $('#go').disabled = false;
   if (stage === 'count') {
     set($('#status'), 'Get ready');
-    text(g, String(Math.max(1, Math.ceil(3 - (frame.t - countFrom)))), w / 2, h / 2, h * 0.7, '#e7e9eb', 'center', 200);
+    text(g, String(Math.max(1, Math.ceil(prefs.countdown - (frame.t - countFrom)))), w / 2, h / 2, h * 0.7, '#e7e9eb', 'center', 200);
   } else if (game) drawGame(g, w, h, game);
   if (stage === 'play') set($('#status'), game.status);
 
@@ -190,6 +196,83 @@ function render() {
     el.classList.toggle('lost', ids[i] !== null && !bodies[i].ok && stage !== 'result');
   });
 }
+
+// --- Settings ----------------------------------------------------------------------------
+
+const PALETTE = { Amber: '#f0a860', Blue: '#74b9e6', Coral: '#ec7f78', Green: '#7fcf9f', Violet: '#b79cf0', Yellow: '#e6d36a' };
+let problem = null;                  // why the last reconnect was refused
+
+function applyPrefs() {
+  store.set('prefs', prefs);
+  style(prefs);
+  document.documentElement.classList.toggle('projector', prefs.projector);
+  prefs.colors.forEach((c, i) => document.documentElement.style.setProperty(`--p${i}`, c));
+  document.querySelectorAll('.swatches').forEach((el) => {
+    for (const s of el.children) s.checked = s.value === prefs.colors[el.dataset.i];
+  });
+}
+document.querySelectorAll('.swatches').forEach((el) => {
+  const i = Number(el.dataset.i);
+  el.append(...Object.entries(PALETTE).map(([name, value]) => {
+    const s = document.createElement('input');
+    Object.assign(s, { type: 'radio', name: `color${i}`, value, title: name, ariaLabel: name });
+    s.style.setProperty('--s', value);
+    s.onchange = () => {
+      // Taking the other player's color swaps the two.
+      if (prefs.colors[1 - i] === value) prefs.colors[1 - i] = prefs.colors[i];
+      prefs.colors[i] = value;
+      applyPrefs();
+    };
+    return s;
+  }));
+});
+$('#projector').checked = prefs.projector;
+$('#projector').onchange = (e) => { prefs.projector = e.target.checked; applyPrefs(); };
+$('#countdown').value = prefs.countdown;
+$('#countdown').onchange = (e) => { prefs.countdown = Number(e.target.value); applyPrefs(); };
+
+const clear = $('#clear');
+clear.onclick = () => {
+  if (clear.textContent === 'Clear') { clear.textContent = 'Clear all?'; return; }
+  for (const G of GAMES) for (const k of ['best.', 'sim.best.']) store.remove(k + G.id);
+  clear.textContent = 'Cleared';
+  clear.disabled = true;
+  list();
+};
+
+const form = $('#connection'), sheet = $('#settings');
+const field = (name) => form.elements.namedItem(name);
+const lockFields = () => { $('fieldset', form).disabled = field('sim').value === '1'; };
+field('sim').onchange = lockFields;
+$('#gear').onclick = () => {
+  for (const [k, v] of Object.entries(source.config ?? {})) field(k).value = typeof v === 'boolean' ? (v ? '1' : '') : v;
+  lockFields();
+  problem = null;
+  clear.textContent = 'Clear'; clear.disabled = false;
+  sheet.showModal();
+};
+$('#close').onclick = () => sheet.close();
+sheet.onclick = (e) => {
+  if (e.target !== sheet || !e.detail) return;
+  const r = sheet.getBoundingClientRect();   // clicks on the backdrop land on the dialog itself
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
+};
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const button = $('#reconnect'), wanted = { sim: field('sim').value === '1' };
+  if (!wanted.sim) Object.assign(wanted, {
+    server: field('server').value, local: field('local').value, mode: field('mode').value, z_up: field('z_up').value === '1',
+  });
+  button.disabled = true;
+  problem = 'Resetting the connection';
+  try {
+    const r = await fetch('/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(wanted) });
+    problem = r.ok ? null : await r.text();
+    if (r.ok) { arrived = 0; rate = 0; }
+  } catch { problem = 'play.py is not running'; }
+  button.disabled = false;
+};
+setInterval(() => { rate = arrivals; arrivals = 0; }, 1000);
 
 // --- Simulator ---------------------------------------------------------------------------
 
@@ -209,7 +292,7 @@ async function send(commands) {
 }
 setInterval(() => {
   if (!source.sim || !$('#auto').checked || (stage !== 'play' && stage !== 'count')) return;
-  const t = stage === 'count' ? frame.t - countFrom - 3 : frame.t - playFrom;
+  const t = stage === 'count' ? frame.t - countFrom - prefs.countdown : frame.t - playFrom;
   const out = [0, 1].map((i) => ({ i: ids[i] - 1, ...BOTS[Current.id](game, i, t, memory[i]) }));
   send(out.filter((c) => c.i >= 0 && Object.keys(c).length > 1));
 }, 16);
@@ -240,5 +323,6 @@ document.querySelectorAll('.pad').forEach((el) => {
   $('.throw', el).onclick = () => { $('#auto').checked = false; send([{ i, throw: [2.8 + (Math.random() - 0.5) * 0.8, 2.5, 0] }]); };
 });
 
+applyPrefs();
 list();
 render();

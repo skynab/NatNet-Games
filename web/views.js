@@ -1,8 +1,17 @@
 // One drawing function per game. They read game state and never change it.
 import { FT, TenFeet, Gap } from './games.js';
 
-export const COLOR = ['#f0a860', '#74b9e6'];
-const LINE = '#262b30', DIM = '#89929a', TEXT = '#e7e9eb', BG = '#0d0f11';
+export const COLOR = ['', ''];   // filled in by style()
+const TEXT = '#e7e9eb', BG = '#0d0f11';
+let LINE, DIM, weight = 1;
+
+// Appearance settings. Lines and greys match the custom properties in style.css.
+export function style({ colors, projector }) {
+  COLOR.splice(0, 2, ...colors);
+  LINE = projector ? '#4a525a' : '#262b30';
+  DIM = projector ? '#b4bcc3' : '#89929a';
+  weight = projector ? 1.8 : 1;
+}
 const TAU = Math.PI * 2;
 
 // Sizes a canvas to its box, at device resolution, and clears it.
@@ -22,14 +31,14 @@ function line(g, pts, color, width = 1) {
   if (pts.length < 2) return;
   g.beginPath();
   pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-  g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  g.strokeStyle = color; g.lineWidth = width * weight; g.stroke();
 }
 function ring(g, x, y, r, color, width = 1, from = 0, to = TAU) {
-  g.beginPath(); g.arc(x, y, Math.max(0, r), from, to); g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  g.beginPath(); g.arc(x, y, Math.max(0, r), from, to); g.strokeStyle = color; g.lineWidth = width * weight; g.stroke();
 }
 function dot(g, x, y, r, color) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = color; g.fill(); }
-export function text(g, s, x, y, size, color = DIM, align = 'center', weight = 400) {
-  g.font = `${weight} ${size}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
+export function text(g, s, x, y, size, color = DIM, align = 'center', bold = 400) {
+  g.font = `${bold} ${size}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
   g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y);
 }
 
@@ -160,7 +169,7 @@ const VIEWS = {
     for (const i of [game.round, 1 - game.round]) {
       const lead = i === game.round;
       g.globalAlpha = lead ? 0.3 : 0.9;
-      line(g, game.players[i].trail.slice(-360).map((q) => [x + q[0] * k, y + q[2] * k]), COLOR[i], lead ? 16 : 2);
+      line(g, game.players[i].trail.slice(-360).map((q) => [x + q[0] * k, y + q[2] * k]), COLOR[i], lead ? 16 / weight : 2);
     }
     g.globalAlpha = 1;
     if (ends[0] && ends[1]) { line(g, ends, TEXT, 1.5); ends.forEach((e, i) => dot(g, ...e, 9, COLOR[i])); }

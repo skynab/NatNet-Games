@@ -34,6 +34,11 @@ script asks Motive whether it is using multicast or unicast. If Motive streams w
 Pick who has which object on the menu. Number keys 1 to 8 open a game, Space starts
 it, and Esc goes back.
 
+The gear in the bottom right corner has player colors, a projector mode, countdown
+length and best scores. It can also reset the NatNet connection, change its address,
+or switch between Motive and the simulator without restarting. Connection changes last
+until you stop `play.py`; the rest are remembered by your browser.
+
 ## Games
 
 | Game | Goal | Players | Measured as |
