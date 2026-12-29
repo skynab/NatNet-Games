@@ -71,6 +71,22 @@ footer { display: flex; justify-content: space-between; gap: 2rem; }
 #gear { border: 0; padding: .5rem; color: var(--dim); display: grid; }
 #gear:hover { color: var(--text); }
 
+/* Object pointer */
+#cursor, #aim i { position: fixed; width: 44px; height: 44px; border-radius: 50%; pointer-events: none; background:
+  radial-gradient(circle, var(--c) 0 5px, transparent 6px),
+  conic-gradient(var(--c) var(--done, 0%), var(--line) 0);
+  mask: radial-gradient(circle, #000 0 6px, transparent 7px 17px, #000 18px); }
+#cursor { left: -22px; top: -22px; z-index: 5; }
+#list button.aimed b { transform: translateX(.5rem); }
+header button.aimed { border-color: var(--text); }
+#aim { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; background: var(--bg); overflow: hidden; }
+#aim[open] { display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; }
+#aim i { width: 88px; height: 88px; left: 1.5rem; top: 1.5rem;
+  mask: radial-gradient(circle, #000 0 6px, transparent 7px 36px, #000 37px); }
+#aim.second i { left: auto; top: auto; right: 1.5rem; bottom: 1.5rem; }
+#aim p { font-size: clamp(1.4rem, 3vw, 2.4rem); font-weight: 300; max-width: 24ch; line-height: 1.25; }
+#aim .hint { font-size: 1rem; color: var(--dim); }
+
 /* Settings */
 dialog { margin: auto; width: min(32rem, 94vw); max-height: 92dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); padding: 1.25rem 1.5rem 1.5rem; }
 dialog::backdrop { background: rgb(0 0 0 / .55); }

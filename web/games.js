@@ -33,7 +33,7 @@ export function rotationBetween(a, b) {
 }
 
 // Reports the average position once something has stayed within `tol` for `hold` seconds.
-class Still {
+export class Still {
   constructor(hold, tol) { this.hold = hold; this.tol = tol; this.reset(); }
   reset() { this.anchor = null; this.progress = 0; }
   push(t, body) {

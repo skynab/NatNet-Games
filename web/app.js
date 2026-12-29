@@ -1,6 +1,7 @@
 import { GAMES } from './games.js';
 import { drawGame, drawPlan, prepare, style, text, COLOR } from './views.js';
 import { BOTS } from './bots.js';
+import { area, locate, Corners, Dwell } from './pointer.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const store = {
@@ -10,7 +11,7 @@ const store = {
 };
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 
-const prefs = { colors: ['#f0a860', '#74b9e6'], projector: false, countdown: 3, ...store.get('prefs') };
+const prefs = { colors: ['#f0a860', '#74b9e6'], projector: false, countdown: 3, pointer: null, ...store.get('prefs') };
 
 const nobody = () => ({ p: [0, 0, 0], q: [0, 0, 0, 1], ok: false });
 let source = { names: {} };          // connection status from play.py
@@ -49,6 +50,7 @@ function receive([t, rows]) {
     return r && r[8] ? { p: r.slice(1, 4), q: r.slice(4, 8), ok: true } : { ...frame.b[i], ok: false };
   });
   frame = next;
+  if (corners) takeCorners();
   if (stage === 'count' && frame.t - countFrom >= prefs.countdown) { stage = 'play'; playFrom = frame.t; game.start(frame); }
   if (stage === 'play') { game.step(frame); if (game.done) finish(); }
 }
@@ -96,6 +98,7 @@ function list() {
 
 function show(name) {
   stage = name;
+  dwell.reset();
   $('#menu').hidden = name !== 'menu';
   $('#game').hidden = name === 'menu';
   $('#card').hidden = name !== 'intro';
@@ -104,7 +107,7 @@ function show(name) {
 }
 
 function open(G) {
-  Current = G; game = null;
+  Current = G; game = null; single = false;
   set($('#card h2'), G.title); set($('#card .rule'), G.rule); set($('#card .how'), G.how);
   show('intro');
   document.activeElement?.blur();
@@ -128,6 +131,7 @@ function start() {
 
 function finish() {
   show('result');
+  shownAt = performance.now();
   const w = game.winner();
   if (w === 0 || w === 1) $(`.player.p${w}`).classList.add('win');
   let line = w === 'tie' ? 'A tie' : w === null ? 'Done' : `Player ${w + 1} wins`;
@@ -145,7 +149,7 @@ function menu() { game = null; show('menu'); list(); if (source.sim) send([0, 1]
 $('#back').onclick = menu;
 $('#go').onclick = (e) => { e.currentTarget.blur(); start(); };
 addEventListener('keydown', (e) => {
-  if ($('#settings').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($('#settings').open || $('#aim').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (stage === 'menu') {
     if (GAMES[e.key - 1] && !e.target.closest('select, input')) open(GAMES[e.key - 1]);
     return;
@@ -171,6 +175,7 @@ function render() {
 
   if (source.sim) pads();
   const bodies = frame.b.map((b) => ({ ...b, ok: b.ok && !quiet }));
+  point(bodies);
   if (stage === 'menu') {
     $('#clock i').style.transform = 'scaleX(0)';
     drawPlan(prepare($('#plan')), bodies);
@@ -179,11 +184,14 @@ function render() {
   }
 
   const { g, w, h } = prepare($('#view'));
-  $('#clock i').style.transform = `scaleX(${stage === 'play' && game.clock !== null ? 1 - game.clock : 0})`;
+  // After a round started by pointing, the top line shows how long until the menu returns.
+  const left = single && stage === 'result' ? Math.max(0, 1 - (performance.now() - shownAt) / 8000) : 0;
+  $('#clock i').style.transform = `scaleX(${stage === 'play' && game.clock !== null ? 1 - game.clock : left})`;
+  if (single && stage === 'result' && !left && !dwell.target) { menu(); return; }
   if (stage === 'intro') { set($('#status'), blocked() ?? ''); $('#go').disabled = !!blocked(); }
   else $('#go').disabled = false;
   if (stage === 'count') {
-    set($('#status'), 'Get ready');
+    set($('#status'), single ? Current.rule : 'Get ready');
     text(g, String(Math.max(1, Math.ceil(prefs.countdown - (frame.t - countFrom)))), w / 2, h / 2, h * 0.7, '#e7e9eb', 'center', 200);
   } else if (game) drawGame(g, w, h, game);
   if (stage === 'play') set($('#status'), game.status);
@@ -196,6 +204,91 @@ function render() {
     el.classList.toggle('lost', ids[i] !== null && !bodies[i].ok && stage !== 'result');
   });
 }
+
+// --- Pointing with an object ---------------------------------------------------------------
+
+const dwell = new Dwell(1.5);
+let corners = null;                  // set while the pointing area is being defined
+let single = false, shownAt = 0;     // this round was started by pointing; when it ended
+let aimed = null;
+const areaKey = () => `${source.sim ? 'sim.' : ''}area`;
+
+function point(bodies) {
+  const cursor = $('#cursor'), a = store.get(areaKey()), body = bodies[prefs.pointer];
+  const idle = stage === 'count' || stage === 'play' || $('#settings').open || corners;
+  const at = prefs.pointer !== null && a && !idle && body.ok ? locate(a, body.p) : null;
+  cursor.hidden = !at;
+  let target = null;
+  if (at) {
+    const x = at[0] * innerWidth, y = at[1] * innerHeight;
+    cursor.style.transform = `translate(${x}px, ${y}px)`;
+    target = document.elementFromPoint(Math.min(x, innerWidth - 1), Math.min(y, innerHeight - 1))?.closest('#list button');
+    // In a short window the list overflows; pointing near either end scrolls it.
+    const pick = $('.pick'), box = pick.getBoundingClientRect();
+    if (stage === 'menu' && x > box.left && x < box.right) pick.scrollTop += y > box.bottom - 40 ? 5 : y < box.top + 40 ? -5 : 0;
+    // The two header buttons are small, so give them some slack.
+    if (stage !== 'menu') target = [$('#back'), $('#go')].find((b) => {
+      const r = b.getBoundingClientRect(), pad = 40;
+      return !b.disabled && x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad;
+    });
+  }
+  const hit = dwell.update(performance.now() / 1000, at && body.p, target ?? null);
+  cursor.style.setProperty('--done', `${dwell.progress * 100}%`);
+  if (aimed !== dwell.target) {
+    aimed?.classList.remove('aimed');
+    aimed = dwell.target;
+    aimed?.classList.add('aimed');
+  }
+  if (!hit) return;
+  if (hit === $('#back')) return menu();
+  if (stage === 'menu') open(GAMES[[...$('#list').children].indexOf(hit.parentElement)]);
+  single = true;
+  start();                           // stays on the title card if an object is missing
+}
+
+function askCorners() {
+  corners = new Corners();
+  $('#settings').close();
+  $('#aim').className = `p${prefs.pointer}`;
+  set($('#aim-text'), 'Hold your object where the top left of the screen should be');
+  $('#aim').showModal();
+}
+function takeCorners() {
+  const had = corners.points.length;
+  corners.push(frame.t, frame.b[prefs.pointer]);
+  $('#aim i').style.setProperty('--done', `${corners.progress * 100}%`);
+  if (corners.points.length === had) return;
+  if (corners.points.length === 1) {
+    $('#aim').classList.add('second');
+    set($('#aim-text'), 'Now where the bottom right should be');
+    return;
+  }
+  const a = area(...corners.points);
+  if (a) { store.set(areaKey(), a); $('#aim').close(); return; }
+  askAgain();
+}
+function askAgain() {
+  corners = new Corners();
+  $('#aim').classList.remove('second');
+  set($('#aim-text'), 'The second spot must be lower and to the right. Start again from the top left');
+}
+$('#aim').onclose = () => {
+  corners = null;
+  dwell.reset();
+  if (!store.get(areaKey())) setPointer(null);   // cancelled before there was an area to use
+};
+function setPointer(i) {
+  prefs.pointer = i;
+  applyPrefs();
+  $('#cursor').className = `p${i}`;
+  $('#pointer').value = i ?? '';
+  $('#corners-row').hidden = i === null;
+}
+$('#pointer').onchange = (e) => {
+  setPointer(e.target.value === '' ? null : Number(e.target.value));
+  if (prefs.pointer !== null && !store.get(areaKey())) askCorners();
+};
+$('#corners').onclick = askCorners;
 
 // --- Settings ----------------------------------------------------------------------------
 
@@ -323,6 +416,6 @@ document.querySelectorAll('.pad').forEach((el) => {
   $('.throw', el).onclick = () => { $('#auto').checked = false; send([{ i, throw: [2.8 + (Math.random() - 0.5) * 0.8, 2.5, 0] }]); };
 });
 
-applyPrefs();
+setPointer(prefs.pointer);
 list();
 render();

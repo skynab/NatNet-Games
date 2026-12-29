@@ -47,6 +47,14 @@
   <div class="pad p1" data-i="1"><canvas width="96" height="96"></canvas><div><button class="spin">Spin</button><button class="throw">Throw</button><input type="range" min="0.05" max="1.8" step="0.01" value="1.1" aria-label="Height, player 2"></div></div>
 </aside>
 
+<dialog id="aim" aria-labelledby="aim-text">
+  <i></i>
+  <p id="aim-text" role="status"></p>
+  <p class="hint">Esc to cancel</p>
+</dialog>
+
+<div id="cursor" hidden aria-hidden="true"></div>
+
 <div id="bar">
   <p id="link"></p>
   <button id="gear" aria-label="Settings" title="Settings" aria-haspopup="dialog">
@@ -81,6 +89,9 @@
     <h3>Games</h3>
     <label class="row"><span>Countdown<small>Time to get into position</small></span>
       <select id="countdown"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+    <label class="row"><span>Point with an object<small>Linger on a game to play one round</small></span>
+      <select id="pointer"><option value="">Off</option><option value="0">Player 1’s</option><option value="1">Player 2’s</option></select></label>
+    <div class="row" id="corners-row"><span>Pointing area</span><button id="corners">Set corners</button></div>
     <div class="row"><span>Best scores</span><button id="clear">Clear</button></div>
   </section>
 </dialog>
